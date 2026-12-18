@@ -31,9 +31,9 @@ import MapKit
 import RxSwift
 import RxCocoa
 
-extension MKMapView: HasDelegate {}
+extension MKMapView: @MainActor HasDelegate {}
 
-class RxMKMapViewDelegateProxy: DelegateProxy<MKMapView, MKMapViewDelegate>, DelegateProxyType, MKMapViewDelegate {
+class RxMKMapViewDelegateProxy: DelegateProxy<MKMapView, MKMapViewDelegate>, @MainActor DelegateProxyType, MKMapViewDelegate {
   weak public private(set) var mapView: MKMapView?
 
   public init(mapView: ParentObject) {
@@ -47,7 +47,7 @@ class RxMKMapViewDelegateProxy: DelegateProxy<MKMapView, MKMapViewDelegate>, Del
   }
 }
 
-public extension Reactive where Base: MKMapView {
+@MainActor public extension Reactive where Base: MKMapView {
   var delegate: DelegateProxy<MKMapView, MKMapViewDelegate> {
     RxMKMapViewDelegateProxy.proxy(for: base)
   }

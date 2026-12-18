@@ -9,6 +9,9 @@ import UIKit
 import RxSwift
 import RxCocoa
 import Photos
+#if SWIFT_PACKAGE
+import Synchronization
+#endif
 
 
 public class PhotoWriter {
@@ -17,24 +20,36 @@ public class PhotoWriter {
   }
 
     public static func save(_ image: UIImage) -> Observable<String> {
-    return Observable.create { observer in
+    return Observable<String>.create { observer in
+      #if SWIFT_PACKAGE
+      let savedAssetId = Mutex<String?>(nil)
+      #else
       var savedAssetId: String?
+      #endif
       PHPhotoLibrary.shared().performChanges({
         let request = PHAssetChangeRequest.creationRequestForAsset(from: image)
+        #if SWIFT_PACKAGE
+        let identifier = request.placeholderForCreatedAsset?.localIdentifier
+        savedAssetId.withLock { $0 = identifier }
+        #else
         savedAssetId = request.placeholderForCreatedAsset?.localIdentifier
+        #endif
       }, completionHandler: { success, error in
-        DispatchQueue.main.async {
-          if success, let id = savedAssetId {
-            observer.onNext(id)
-            observer.onCompleted()
-          } else {
-            observer.onError(error ?? Errors.couldNotSavePhoto)
-          }
+        #if SWIFT_PACKAGE
+        let result = savedAssetId.withLock { $0 }
+        #else
+        let result = savedAssetId
+        #endif
+        if success, let id = result {
+          observer.onNext(id)
+          observer.onCompleted()
+        } else {
+          observer.onError(error ?? Errors.couldNotSavePhoto)
         }
       })
 
       return Disposables.create()
-    }
+    }.observe(on: MainScheduler.instance)
   }
 }
 //@IBAction func actionSave() {
@@ -63,23 +78,19 @@ import RxSwift
 
 public extension PHPhotoLibrary {
   static var authorized: Observable<Bool> {
-    return Observable.create { observer in
-      
-      DispatchQueue.main.async {
-        if authorizationStatus() == .authorized {
-          observer.onNext(true)
+    Observable<Bool>.create { observer in
+      if authorizationStatus() == .authorized {
+        observer.onNext(true)
+        observer.onCompleted()
+      } else {
+        observer.onNext(false)
+        requestAuthorization { newStatus in
+          observer.onNext(newStatus == .authorized)
           observer.onCompleted()
-        } else {
-          observer.onNext(false)
-          requestAuthorization { newStatus in
-            observer.onNext(newStatus == .authorized)
-            observer.onCompleted()
-          }
         }
       }
-      
       return Disposables.create()
-    }
+    }.observe(on: MainScheduler.instance)
   }
 }
 
